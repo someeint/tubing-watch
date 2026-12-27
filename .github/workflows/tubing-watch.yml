@@ -1,0 +1,41 @@
+name: tubing-watch
+
+# Each run checks every 15 minutes for about 5.5 hours. GitHub often starts scheduled
+# runs late, so the next one queues up behind the current one and takes over.
+on:
+  schedule:
+    - cron: "19 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to do"
+        type: choice
+        default: test
+        options: [test, watch]
+
+concurrency:
+  group: tubing-watch-${{ inputs.mode || 'watch' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install --with-deps chromium
+      - name: Check tickets
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          git config user.name "tubing-watch-bot"
+          git config user.email "tubing-watch-bot@users.noreply.github.com"
+          python watch.py ${{ inputs.mode || 'watch' }}
